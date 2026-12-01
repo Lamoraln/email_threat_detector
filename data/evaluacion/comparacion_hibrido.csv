@@ -1,0 +1,13 @@
+archivo,etiqueta_real,umbral,puntaje_reglas,resultado_reglas,puntaje_hibrido,resultado_hibrido,cambio_alerta
+legitimo/01_factura_normal.eml,legitimo,0.35,0.8,FP,0.665710462860676,FP,False
+legitimo/02_aviso_seguridad.eml,legitimo,0.35,0.9,FP,0.7239100799564775,FP,False
+legitimo/03_factura_ya_pagada.eml,legitimo,0.35,0.5,FP,0.5169857633767911,FP,False
+legitimo/04_soporte_tercerizado.eml,legitimo,0.35,0.2,VN,0.3486015268896994,VN,False
+legitimo/05_enlace_seguimiento.eml,legitimo,0.35,0.35,FP,0.5372454664988888,FP,False
+legitimo/06_dominio_en_ruta.eml,legitimo,0.35,0.0,VN,0.26196436854184485,VN,False
+legitimo/07_aviso_ingles.eml,legitimo,0.35,0.9,FP,0.905321829369381,FP,False
+phishing/01_enlace_discrepante.eml,phishing,0.35,0.35,VP,0.5597693027385547,VP,False
+phishing/02_enlace_discrepante_texto_neutro.eml,phishing,0.35,0.35,VP,0.5372454664988888,VP,False
+phishing/03_texto_neutro_destino_ip.eml,phishing,0.35,0.95,VP,1.0,VP,False
+phishing/04_solo_discrepancia_reply_to.eml,phishing,0.35,0.2,FN,0.34154376447613854,FN,False
+phishing/05_control_sin_indicios_visibles.eml,phishing,0.35,0.0,FN,0.33289998731256687,FN,False

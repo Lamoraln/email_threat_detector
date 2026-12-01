@@ -1,0 +1,22 @@
+From: Equipo de laboratorio <laboratorio@example.test>
+To: detector@example.test
+Subject: Material del curso
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============4185392739570094872=="
+
+--===============4185392739570094872==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Enlace al material de clase.
+
+--===============4185392739570094872==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<a href=3D"https://destino.example.test/recurso">https://campus.example.test/=
+recurso</a>
+
+--===============4185392739570094872==--

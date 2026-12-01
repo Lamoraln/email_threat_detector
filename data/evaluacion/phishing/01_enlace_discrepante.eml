@@ -1,0 +1,22 @@
+From: laboratorio@example.test
+To: detector@example.test
+Subject: Caso =?utf-8?q?sint=C3=A9tico?= de enlace discrepante
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============5710191454326631394=="
+
+--===============5710191454326631394==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Mensaje de laboratorio para comprobar la regla de enlaces.
+
+--===============5710191454326631394==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<a href=3D"https://destino.example.test/documento">https://visible.example.te=
+st/documento</a>
+
+--===============5710191454326631394==--

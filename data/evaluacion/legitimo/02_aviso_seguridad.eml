@@ -1,0 +1,8 @@
+From: Equipo de laboratorio <laboratorio@example.test>
+To: detector@example.test
+Subject: Aviso urgente de seguridad
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Nunca compartas tu contraseña ni tu token. Este aviso es informativo.

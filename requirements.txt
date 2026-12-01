@@ -1,0 +1,19 @@
+# Extracción y parsing de correos / HTML
+beautifulsoup4>=4.12.0
+lxml>=5.1.0
+
+# Procesamiento de lenguaje natural y ML
+scikit-learn>=1.4.0
+pandas>=2.2.0
+numpy>=1.26.0
+nltk>=3.8.1
+
+# Servidor SMTP local para red LAN
+aiosmtpd>=1.4.4
+
+# Persistencia de modelos
+joblib>=1.3.2
+
+
+fastapi
+uvicorn
