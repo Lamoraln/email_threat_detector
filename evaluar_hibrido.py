@@ -2,14 +2,14 @@ import csv
 from collections import Counter
 from pathlib import Path
 
-from src.email_analysis import analyze_email, load_text_model
+from src.email_analysis import analyze_email, load_text_model, load_url_model
 from src.parser import EmailParser
+from src.risk_engine import ALERT_THRESHOLD
 
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "data" / "evaluacion"
 REPORT = DATASET / "comparacion_hibrido.csv"
-ALERT_THRESHOLD = 0.35
 
 
 def classify_result(label, score):
@@ -32,7 +32,8 @@ def show_summary(name, results):
 
 def main():
     model = load_text_model()
-    if model is None:
+    url_model = load_url_model()
+    if model is None and url_model is None:
         raise SystemExit("Ejecuta primero python entrenar_modelo.py")
 
     folders = {
@@ -71,12 +72,12 @@ def main():
             })
 
     with REPORT.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
     print(f"Correos evaluados: {len(rows)} | Umbral: {ALERT_THRESHOLD:.2f}")
-    print(f"Modelo: {model['version']}")
+    print("Modelos:", ", ".join(item["version"] for item in (model, url_model) if item))
     show_summary("Reglas solas", rules_results)
     show_summary("Detector híbrido", hybrid_results)
 

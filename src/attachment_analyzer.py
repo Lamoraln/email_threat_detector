@@ -1,78 +1,86 @@
 import hashlib
 import math
-from typing import List, Dict, Any
+from collections import Counter
+from pathlib import PurePosixPath
 
 
 class AttachmentAnalyzer:
-    """
-    Fase 6: Análisis estático de archivos adjuntos (Optimizado).
-    """
+    EXECUTABLE_EXTENSIONS = {
+        ".exe", ".bat", ".cmd", ".scr", ".pif", ".vbs", ".js", ".jse", ".wsf",
+        ".hta", ".jar", ".iso", ".img", ".cpl", ".msi", ".ps1", ".lnk", ".dll",
+    }
+    ARCHIVE_EXTENSIONS = {".zip", ".rar", ".7z", ".tar", ".gz"}
+    MACRO_EXTENSIONS = {".docm", ".dotm", ".xlsm", ".xlam", ".pptm"}
+    VISIBLE_DOCUMENT_EXTENSIONS = {".pdf", ".doc", ".docx", ".txt", ".xlsx", ".jpg", ".png"}
+    MIME_BY_MAGIC = (
+        (b"MZ", "application/x-dosexec"),
+        (b"\x7fELF", "application/x-elf"),
+        (b"%PDF-", "application/pdf"),
+        (b"PK\x03\x04", "application/zip"),
+        (b"\x89PNG\r\n\x1a\n", "image/png"),
+        (b"\xff\xd8\xff", "image/jpeg"),
+    )
 
-    SUSPICIOUS_EXTENSIONS = [
-        ".exe", ".bat", ".cmd", ".scr", ".pif", ".vbs", ".js", 
-        ".wsf", ".hta", ".jar", ".iso", ".img", ".cpl", ".msi"
-    ]
+    def __init__(self, known_hashes=None):
+        self.known_hashes = known_hashes or {}
 
-    CONTAINER_EXTENSIONS = [".zip", ".rar", ".7z", ".tar", ".gz"]
+    def analyze_attachments(self, attachments):
+        results = []
+        for attachment in attachments:
+            payload = attachment.get("payload_bytes")
+            filename = (attachment.get("filename") or "Adjunto sin nombre")[:255]
+            suffixes = PurePosixPath(filename.casefold()).suffixes
+            extension = suffixes[-1] if suffixes else ""
+            content_type = attachment.get("content_type") or "application/octet-stream"
+            detected = next((kind for magic, kind in self.MIME_BY_MAGIC if payload and payload.startswith(magic)), None)
+            digest = hashlib.sha256(payload).hexdigest() if payload is not None else None
+            entropy = self._entropy(payload)
 
-    def analyze_attachments(self, attachments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        analyzed_results = []
-        for att in attachments:
-            filename = att.get("filename") or ""
-            payload = att.get("payload_bytes")
+            score, details = 0.0, []
+            if extension in self.EXECUTABLE_EXTENSIONS:
+                score += 0.78
+                details.append("La extensión corresponde a un ejecutable, script o imagen de disco.")
+            elif extension in self.MACRO_EXTENSIONS:
+                score += 0.42
+                details.append("El formato del documento admite macros.")
+            elif extension in self.ARCHIVE_EXTENSIONS:
+                score += 0.16
+                details.append("El archivo es un contenedor comprimido.")
+
+            if detected in {"application/x-dosexec", "application/x-elf"}:
+                score = max(score, 0.82)
+                details.append("La firma binaria corresponde a un formato ejecutable.")
+            if len(suffixes) > 1 and suffixes[-2] in self.VISIBLE_DOCUMENT_EXTENSIONS and extension in self.EXECUTABLE_EXTENSIONS:
+                score += 0.10
+                details.append("El nombre combina una extensión de documento con una extensión ejecutable.")
+            if detected and content_type != detected and content_type.startswith(("image/", "text/")):
+                score += 0.16
+                details.append("El tipo MIME declarado difiere de la firma binaria.")
+            if payload and len(payload) >= 1024 and entropy >= 7.6:
+                score += 0.06
+                details.append("La entropía es alta, algo habitual en contenido comprimido o cifrado.")
+            if digest in self.known_hashes:
+                score = 1.0
+                details.append(f"Coincidencia con un SHA-256 de la lista local: {self.known_hashes[digest]}.")
             if payload is None:
-                payload = b""
+                details.append("La estructura MIME no proporcionó bytes decodificados para este adjunto.")
 
-            extension = self._get_extension(filename)
-            size_bytes = att.get("size_bytes")
-            if size_bytes is None:
-                size_bytes = len(payload)
-            sha256_hash = hashlib.sha256(payload).hexdigest() if payload else ""
-            entropy = self._calculate_shannon_entropy(payload) if payload else 0.0
-            
-            risk_score = 0.0
-            details = []
-
-            if any(filename.lower().endswith(ext) for ext in self.SUSPICIOUS_EXTENSIONS):
-                risk_score += 0.9  # Penalización severa por ejecutables/scripts
-                details.append(f"ALERTA CRÍTICA: Archivo ejecutable o script peligroso detectado: {extension}")
-            elif any(filename.lower().endswith(ext) for ext in self.CONTAINER_EXTENSIONS):
-                risk_score += 0.5
-                details.append(f"Contenedor comprimido de riesgo potencial: {extension}")
-
-            if entropy > 7.2:
-                risk_score += 0.1
-                details.append(f"Entropía de Shannon alta ({entropy:.2f}), posible empaquetado o cifrado.")
-
-            risk_score = min(round(risk_score, 2), 1.0)
-
-            analyzed_results.append({
+            results.append({
                 "filename": filename,
                 "extension": extension,
-                "size_bytes": size_bytes,
-                "sha256": sha256_hash,
-                "entropy": round(entropy, 2),
-                "attachment_risk_score": risk_score,
-                "details": details
+                "content_type": content_type,
+                "detected_type": detected,
+                "size_bytes": len(payload) if payload is not None else None,
+                "sha256": digest,
+                "entropy": round(entropy, 2) if payload is not None else None,
+                "attachment_risk_score": round(min(score, 1.0), 4),
+                "details": details,
             })
+        return results
 
-        return analyzed_results
-
-    def _get_extension(self, filename: str) -> str:
-        if "." in filename:
-            return "." + filename.split(".")[-1].lower()
-        return ""
-
-    def _calculate_shannon_entropy(self, data: bytes) -> float:
-        if not data:
+    @staticmethod
+    def _entropy(payload):
+        if not payload:
             return 0.0
-        data_len = len(data)
-        byte_counts = [0] * 256
-        for byte in data:
-            byte_counts[byte] += 1
-        entropy = 0.0
-        for count in byte_counts:
-            if count > 0:
-                probability = count / data_len
-                entropy -= probability * math.log2(probability)
-        return entropy
+        probabilities = (count / len(payload) for count in Counter(payload).values())
+        return -sum(probability * math.log2(probability) for probability in probabilities)

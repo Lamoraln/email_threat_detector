@@ -3,12 +3,12 @@ from pathlib import Path
 
 from src.email_analysis import analyze_email
 from src.parser import EmailParser
+from src.risk_engine import ALERT_THRESHOLD
 
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "data" / "evaluacion"
 REPORT = DATASET / "resultados_reglas.csv"
-ALERT_THRESHOLD = 0.35
 
 
 def main() -> None:

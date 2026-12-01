@@ -1,70 +1,60 @@
 import re
-from typing import Dict, Any
+import unicodedata
 
 
 class NLPAnalyzer:
-    """
-    Fase 5: Análisis de contenido e ingeniería social (Optimizado).
-    """
-
-    PHISHING_KEYWORDS = {
-        "urgencia_critica": [
-            "urgente", "inmediato", "action required", "urgent", "immediately", 
-            "cuenta suspendida", "suspended", "bloqueada", "blocked", "expired", 
-            "expira", "último aviso", "final notice", "24 horas", "24 hours"
-        ],
-        "credenciales_y_datos": [
+    SIGNALS = {
+        "urgencia": (0.12, (
+            "urgente", "inmediato", "action required", "urgent", "immediately", "cuenta suspendida",
+            "suspended", "bloqueada", "último aviso", "final notice", "24 horas", "24 hours",
+        )),
+        "datos sensibles": (0.16, (
             "contraseña", "password", "credenciales", "credentials", "actualizar datos",
-            "update info", "verificar identidad", "verify identity", "confirmar cuenta",
-            "iniciar sesión", "login", "token"
-        ],
-        "accion_forzada": [
-            "descargar", "download", "ejecutar", "execute", "clic aquí", "paga", "factura", "click here"
-        ]
+            "verify identity", "verificar identidad", "confirmar cuenta", "token",
+        )),
+        "solicitud de acción": (0.14, (
+            "iniciar sesión", "sign in", "log in", "clic aquí", "click here", "ejecutar",
+            "execute", "realiza el pago", "pay now", "descarga el archivo", "download the file",
+        )),
     }
+    PREVENTIVE_TEXT = re.compile(
+        r"\b(?:nunca|jamás|no debes|no compartas|no te pediremos|never|do not|don't|will not ask)"
+        r"\b[^.!?\n]{0,160}", re.IGNORECASE
+    )
 
     def __init__(self, model_artifact=None):
         self.model_artifact = model_artifact
 
-    def analyze_content(self, subject: str, body: str) -> Dict[str, Any]:
-        full_text = " ".join(f"{subject} {body}".casefold().split())
-        
-        found_categories = {}
-        total_keywords_found = 0
-
-        for category, keywords in self.PHISHING_KEYWORDS.items():
-            matches = []
-            for kw in keywords:
-                if re.search(rf"(?<!\w){re.escape(kw.casefold())}(?!\w)", full_text):  # Coincidencia de subcadena tolerante a espacios y frases
-                    matches.append(kw)
+    def analyze_content(self, subject, body):
+        text = unicodedata.normalize("NFKC", f"{subject[:2048]}\n{body[:100_000]}").casefold()
+        rules_text = " ".join(self.PREVENTIVE_TEXT.sub(" ", text).split())
+        categories, found = [], []
+        rules_score = 0.0
+        for category, (weight, keywords) in self.SIGNALS.items():
+            matches = [word for word in keywords if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", rules_text)]
             if matches:
-                found_categories[category] = matches
-                total_keywords_found += len(matches)
+                categories.append(category)
+                found.extend(matches)
+                rules_score += weight + min(0.04, (len(matches) - 1) * 0.015)
 
-        # Cálculo de riesgo NLP más agresivo
-        category_penalty = len(found_categories) * 0.30
-        keyword_penalty = min(total_keywords_found * 0.10, 0.40)
-        nlp_risk_score = min(round(category_penalty + keyword_penalty, 2), 1.0)
-
-        rules_score = nlp_risk_score
-        model_score = None
-
-        if self.model_artifact is not None and full_text:
+        probability = None
+        contribution = 0.0
+        model_input = " ".join(text.split())
+        if self.model_artifact and model_input:
             pipeline = self.model_artifact["pipeline"]
-            phishing_column = pipeline.classes_.tolist().index(1)
-            model_score = float(
-                pipeline.predict_proba([full_text])[0][phishing_column]
-            )
-            nlp_risk_score = 0.40 * rules_score + 0.60 * model_score
-        
-        all_found = [kw for sublist in found_categories.values() for kw in sublist]
+            column = list(pipeline.classes_).index(1)
+            probability = float(pipeline.predict_proba([model_input])[0][column])
+            # A text prediction contributes only above the alert operating range.
+            if probability >= 0.72:
+                contribution = 0.22 * probability
 
         return {
-            "keywords_found": all_found,
-            "categories_matched": list(found_categories.keys()),
-            "keyword_count": total_keywords_found,
-            "nlp_risk_score": nlp_risk_score,
-            "rules_score": rules_score,
-            "model_score": model_score,
-            "details": f"Se detectaron {total_keywords_found} términos de ingeniería social de alto riesgo." if all_found else "Texto limpio."
+            "keywords_found": found,
+            "categories_matched": categories,
+            "keyword_count": len(found),
+            "nlp_risk_score": round(min(1.0, rules_score + contribution), 4),
+            "rules_score": round(rules_score, 4),
+            "model_score": probability,
+            "model_contribution": round(contribution, 4),
+            "model_version": self.model_artifact["version"] if self.model_artifact else None,
         }

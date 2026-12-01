@@ -1,74 +1,88 @@
+import re
 from email.utils import parseaddr
-from typing import Dict, Any
 
 
 class AuthAnalyzer:
-    """
-    Fase 3: Análisis de autenticación y suplantación de marca (Optimizado).
-    """
-
     OFFICIAL_BRAND_DOMAINS = {
-        "paypal": ["paypal.com", "paypal.com.co"],
-        "microsoft": ["microsoft.com", "outlook.com", "live.com"],
-        "google": ["google.com", "googlemail.com"],
-        "apple": ["apple.com", "icloud.com"],
-        "netflix": ["netflix.com"],
-        "amazon": ["amazon.com", "amazon.es", "amazon.com.co"],
-        "bancolombia": ["bancolombia.com.co", "bancolombia.com"],
+        "paypal": ("paypal.com", "paypal.com.co"),
+        "microsoft": ("microsoft.com", "outlook.com", "live.com"),
+        "google": ("google.com", "googlemail.com", "gmail.com"),
+        "apple": ("apple.com", "icloud.com"),
+        "netflix": ("netflix.com",),
+        "amazon": ("amazon.com", "amazon.es", "amazon.com.co"),
+        "bancolombia": ("bancolombia.com.co", "bancolombia.com"),
     }
+    PROTOCOL_RESULT = re.compile(r"^\s*(spf|dkim|dmarc)(?:/\d+)?\s*=\s*([a-z]+)\b")
+    RESULT_COMMENT = re.compile(r"\([^()]*\)")
+    FAILURE_WEIGHTS = {"spf": 0.09, "dkim": 0.09, "dmarc": 0.16}
 
-    def analyze(self, headers: Dict[str, str]) -> Dict[str, Any]:
-        indicators = {
-            "spf_status": "unknown",
-            "dkim_status": "unknown",
-            "dmarc_status": "unknown",
-            "domain_mismatch": False,
-            "brand_spoofing_detected": False,
-            "risk_score_contribution": 0.0,
-            "details": []
-        }
+    @staticmethod
+    def _address_parts(header_value):
+        display, address = parseaddr(header_value)
+        local, separator, domain = address.rpartition("@")
+        return display, domain.rstrip(".").casefold() if separator and local else ""
 
-        from_header = headers.get("from", "")
-        reply_to = headers.get("reply-to", "")
+    def analyze(self, headers, auth_results=None, envelope_from=None):
+        results = auth_results if auth_results is not None else (
+            [headers["authentication-results"]] if headers.get("authentication-results") else []
+        )
+        reported = {name: set() for name in self.FAILURE_WEIGHTS}
+        for header in results[:30]:
+            cleaned = header[:4096].casefold()
+            while self.RESULT_COMMENT.search(cleaned):
+                cleaned = self.RESULT_COMMENT.sub("", cleaned)
+            for clause in cleaned.split(";")[1:]:
+                if match := self.PROTOCOL_RESULT.match(clause):
+                    reported[match[1]].add(match[2])
 
-        from_domain = self._extract_domain(from_header)
-        reply_domain = self._extract_domain(reply_to)
+        details = []
+        score = 0.0
+        for name, values in reported.items():
+            if values & {"fail", "softfail"}:
+                score += self.FAILURE_WEIGHTS[name]
+                details.append(f"{name.upper()} reporta un fallo en la cabecera del correo.")
 
-        if from_domain and reply_domain and from_domain != reply_domain:
-            indicators["domain_mismatch"] = True
-            indicators["risk_score_contribution"] += 0.20
-            indicators["details"].append(
-                f"From y Reply-To usan dominios distintos "
-                f"({from_domain} y {reply_domain})."
-            )
+        display, from_domain = self._address_parts(headers.get("from", ""))
+        _, reply_domain = self._address_parts(headers.get("reply-to", ""))
+        _, return_domain = self._address_parts(
+            envelope_from if envelope_from is not None else headers.get("return-path", "")
+        )
+        reply_mismatch = bool(from_domain and reply_domain and from_domain != reply_domain)
+        return_mismatch = bool(from_domain and return_domain and from_domain != return_domain)
+        if reply_mismatch:
+            score += 0.20
+            details.append(f"From y Reply-To usan dominios distintos ({from_domain} y {reply_domain}).")
+        if return_mismatch:
+            field = "MAIL FROM de SMTP" if envelope_from is not None else "Return-Path"
+            score += 0.08
+            details.append(f"{field} y From usan dominios distintos ({return_domain} y {from_domain}).")
 
-        from_header = from_header.casefold()
-
-        # 2. Análisis exhaustivo de Suplantación de Marca (Brand Spoofing)
-        from_domain = self._extract_domain(from_header)
-        for brand, valid_domains in self.OFFICIAL_BRAND_DOMAINS.items():
-            # Si el nombre de la marca está en el header From pero el dominio no pertenece a la whitelist
-            if brand in from_header and not any(from_domain == vd or from_domain.endswith("." + vd) for vd in valid_domains):
-                indicators["brand_spoofing_detected"] = True
-                indicators["risk_score_contribution"] += 0.85  # Castigo severo por suplantación directa
-                indicators["details"].append(
-                    f"SUPLANTACIÓN CRÍTICA: El correo simula pertenecer a '{brand.capitalize()}' utilizando un dominio no autorizado ({from_domain})."
-                )
+        brand_mismatch = False
+        for brand, domains in self.OFFICIAL_BRAND_DOMAINS.items():
+            mentions_brand = re.search(rf"(?<!\w){re.escape(brand)}(?!\w)", display.casefold())
+            if mentions_brand and from_domain and not any(
+                from_domain == domain or from_domain.endswith(f".{domain}") for domain in domains
+            ):
+                brand_mismatch = True
+                score += 0.48
+                details.append(f"El nombre del remitente menciona {brand} desde otro dominio ({from_domain}).")
                 break
 
-        # 3. Dominios sospechosos temporales o anómalos en el remitente
-        suspicious_sender_tokens = [".top", ".xyz", ".tk", "temp", "secure", "update", "login"]
-        if any(token in from_domain for token in suspicious_sender_tokens) and not indicators["brand_spoofing_detected"]:
-            indicators["risk_score_contribution"] += 0.5
-            indicators["details"].append(f"El dominio del remitente ({from_domain}) muestra patrones sospechosos o TLD de alto riesgo.")
+        if from_domain.endswith((".top", ".xyz", ".tk")):
+            score += 0.12
+            details.append(f"El dominio del remitente usa una extensión de mayor riesgo ({from_domain}).")
+        if not from_domain:
+            score += 0.10
+            details.append("La cabecera From carece de un dominio de remitente válido.")
 
-        indicators["risk_score_contribution"] = min(round(indicators["risk_score_contribution"], 2), 1.0)
-        return indicators
-
-    def _extract_domain(self, header_value: str) -> str:
-        _, address = parseaddr(header_value)
-        local_part, separator, domain = address.rpartition("@")
-        if not separator or not local_part:
-            return ""
-
-        return domain.rstrip(".").casefold()
+        return {
+            **{f"{name}_status": "/".join(sorted(values)) or "unknown" for name, values in reported.items()},
+            "authentication_source": "reported" if any(reported.values()) else "unavailable",
+            "from_domain": from_domain,
+            "reply_to_domain": reply_domain,
+            "return_domain": return_domain,
+            "domain_mismatch": reply_mismatch,
+            "brand_spoofing_detected": brand_mismatch,
+            "risk_score_contribution": min(round(score, 4), 1.0),
+            "details": details,
+        }

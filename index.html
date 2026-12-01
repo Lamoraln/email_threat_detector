@@ -1,306 +1,124 @@
 <!doctype html>
 <html lang="es">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Email Threat Detector</title>
-    <style>
-        :root {
-            color-scheme: dark;
-            font-family: system-ui, sans-serif;
-            background: #0b1220;
-            color: #e6edf7;
-        }
-
-        * { box-sizing: border-box; }
-        body { margin: 0; }
-        main { width: min(1150px, 94%); margin: 36px auto; }
-        h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.5rem); }
-        h2 { margin: 0; font-size: 1.2rem; }
-        p { line-height: 1.5; }
-        .muted { color: #a7b7cf; }
-
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-            gap: 12px;
-            margin: 24px 0;
-        }
-
-        .card, .panel, dialog {
-            background: #121d30;
-            border: 1px solid #2c3b55;
-            border-radius: 12px;
-        }
-
-        .card { padding: 16px; }
-        .card strong { display: block; margin-top: 6px; font-size: 1.6rem; }
-        .panel-header { padding: 16px; }
-        .toolbar {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-        }
-
-        button {
-            font: inherit;
-            color: #edf4ff;
-            background: #243554;
-            border: 1px solid #43577a;
-            border-radius: 7px;
-            padding: 7px 12px;
-            cursor: pointer;
-        }
-
-        button:hover { background: #30476e; }
-        button:disabled { opacity: .65; cursor: wait; }
-        button:focus-visible { outline: 2px solid #8fcaff; outline-offset: 3px; }
-        #status { margin: 10px 0 0; overflow-wrap: anywhere; }
-        #status[data-error="true"] { color: #ffaaaa; }
-        .table-scroll { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; min-width: 730px; }
-        th, td {
-            padding: 11px 16px;
-            text-align: left;
-            border-top: 1px solid #2c3b55;
-            overflow-wrap: anywhere;
-        }
-
-        th { color: #a7b7cf; font-size: .85rem; }
-        tbody tr:hover { background: #17253c; }
-        .badge {
-            display: inline-block;
-            padding: 4px 8px;
-            border-radius: 6px;
-            white-space: nowrap;
-            font-size: .86rem;
-        }
-
-        .low { background: #153629; color: #96e5b4; }
-        .medium { background: #413415; color: #ffda80; }
-        .high { background: #492330; color: #ffb0c0; }
-
-        dialog {
-            color: inherit;
-            width: min(640px, 92vw);
-            padding: 20px;
-            overflow-wrap: anywhere;
-        }
-
-        dialog::backdrop { background: #000a; }
-        dialog li { margin-bottom: 6px; }
-        dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
-        dd { margin: 0; font-variant-numeric: tabular-nums; }
-    </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101619">
+  <title>Email Threat Detector</title>
+  <link rel="stylesheet" href="/static/panel.css">
+  <script src="/static/panel.js" defer></script>
 </head>
 <body>
-    <main>
-        <h1>Email Threat Detector</h1>
-        <p class="muted">Historial de correos analizados por el receptor SMTP.</p>
+  <aside class="sidebar">
+    <a class="brand" href="#resumen">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span>Email Threat<span class="brand-secondary">Detector</span></span>
+    </a>
+    <nav class="navigation" aria-label="Panel">
+      <a href="#resumen" class="nav-link active"><span aria-hidden="true">▦</span> Resumen</a>
+      <a href="#analizar" class="nav-link"><span aria-hidden="true">＋</span> Analizar correo</a>
+      <a href="#historial" class="nav-link"><span aria-hidden="true">≡</span> Historial</a>
+    </nav>
+    <div class="sidebar-footer">
+      <span class="connection"><span id="status-dot" class="status-dot"></span><span id="service-status">Conectando…</span></span>
+      <div id="model-status">Consultando modelos</div>
+    </div>
+  </aside>
+  <main>
+    <header class="main-header" id="resumen">
+      <div>
+        <h1>Análisis de amenazas</h1>
+        <p>Inspecciona correos, consulta evidencias y revisa alertas de phishing.</p>
+      </div>
+      <button class="button subtle" id="refresh" type="button"><span aria-hidden="true">↻</span> Actualizar</button>
+    </header>
 
-        <section class="stats" aria-label="Resumen de análisis">
-            <div class="card">Total<strong id="total">0</strong></div>
-            <div class="card">Riesgo bajo<strong id="low">0</strong></div>
-            <div class="card">Riesgo medio<strong id="medium">0</strong></div>
-            <div class="card">Riesgo alto<strong id="high">0</strong></div>
-        </section>
+    <section class="overview" aria-label="Resumen del historial">
+      <article class="metric">
+        <h2>Correos analizados</h2><strong id="count-total">—</strong>
+        <span class="metric-note" id="count-reviewed">Pendiente de cargar</span>
+      </article>
+      <article class="metric"><h2><i class="dot high"></i>Alto riesgo</h2><strong id="count-high">—</strong><span class="metric-note">Puntaje ≥ 70 %</span></article>
+      <article class="metric"><h2><i class="dot medium"></i>Riesgo medio</h2><strong id="count-medium">—</strong><span class="metric-note">35 % ≤ puntaje &lt; 70 %</span></article>
+      <article class="metric"><h2><i class="dot low"></i>Bajo riesgo</h2><strong id="count-low">—</strong><span class="metric-note">Puntaje inferior al 35 %</span></article>
+    </section>
 
-        <section class="panel" aria-labelledby="history-title">
-            <div class="panel-header">
-                <div class="toolbar">
-                    <h2 id="history-title">Historial</h2>
-                    <button id="refresh" type="button">Actualizar</button>
-                </div>
-                <p id="status" class="muted" role="status">Consultando la API…</p>
-            </div>
-
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th scope="col">Fecha</th>
-                            <th scope="col">IP de origen</th>
-                            <th scope="col">Remitente</th>
-                            <th scope="col">Asunto</th>
-                            <th scope="col">Riesgo</th>
-                            <th scope="col">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody id="scans"></tbody>
-                </table>
-            </div>
-        </section>
-    </main>
-
-    <dialog id="detail" aria-labelledby="detail-subject">
-        <div class="toolbar">
-            <h2 id="detail-subject"></h2>
-            <form method="dialog">
-                <button>Cerrar</button>
-            </form>
+    <div class="workspace">
+      <section class="panel upload-panel" id="analizar">
+        <div class="section-heading">
+          <div><h2>Analizar correo</h2><p>Importa archivos EML o carga un caso de demostración.</p></div>
+          <label class="mode-label">Modo
+            <select id="mode"><option value="hybrid">Híbrido</option><option value="rules">Solo reglas</option></select>
+          </label>
         </div>
-        <p id="detail-sender" class="muted"></p>
-        <p id="detail-verdict"></p>
-        <h3>Puntajes por componente</h3>
-        <dl id="component-scores"></dl>
-        <h3>Evidencias</h3>
-        <ul id="factors"></ul>
-    </dialog>
+        <div class="dropzone" id="dropzone">
+          <span class="upload-mark" aria-hidden="true">↥</span>
+          <strong>Arrastra tus archivos aquí</strong>
+          <span>Formato .eml · Hasta 10 MiB por archivo</span>
+          <button class="button primary" id="choose-files" type="button">Seleccionar archivos</button>
+          <input id="files" type="file" accept=".eml,message/rfc822" multiple hidden>
+        </div>
+        <div class="demo">
+          <label for="demo-case">Demostración</label>
+          <select id="demo-case"><option value="suspicious">Enlace discrepante</option><option value="legitimate">Soporte legítimo</option><option value="high">Enlace con IP</option></select>
+          <button class="button subtle" id="run-demo" type="button">Analizar ejemplo <span aria-hidden="true">→</span></button>
+        </div>
+        <p class="operation-status" id="upload-status" role="status" hidden></p>
+      </section>
 
-    <script>
-        const API_URL = "/api/scans";
-        const tbody = document.getElementById("scans");
-        const status = document.getElementById("status");
-        const refreshButton = document.getElementById("refresh");
-        const dialog = document.getElementById("detail");
+      <section class="panel distribution" aria-labelledby="distribution-title">
+        <div class="section-heading"><div><h2 id="distribution-title">Distribución del riesgo</h2><p>Sobre todo el historial</p></div></div>
+        <div class="chart">
+          <canvas id="risk-chart" width="352" height="352" aria-hidden="true"></canvas>
+          <div class="chart-center"><strong id="chart-total">—</strong><span>correos</span></div>
+        </div>
+        <dl class="legend">
+          <div><dt><i class="dot high"></i>Alto</dt><dd id="chart-high">—</dd></div>
+          <div><dt><i class="dot medium"></i>Medio</dt><dd id="chart-medium">—</dd></div>
+          <div><dt><i class="dot low"></i>Bajo</dt><dd id="chart-low">—</dd></div>
+        </dl>
+      </section>
+    </div>
 
-        const riskLabels = {
-            low: "Bajo",
-            medium: "Medio",
-            high: "Alto"
-        };
+    <section class="panel history" id="historial">
+      <div class="section-heading">
+        <div><h2>Historial de análisis</h2><p>Abre un correo para ver sus señales y registrar tu revisión.</p></div>
+        <a class="button subtle" id="export" href="/api/export.csv"><span aria-hidden="true">↓</span> Exportar CSV</a>
+      </div>
+      <div class="filters" aria-label="Filtros del historial">
+        <input type="search" id="query" aria-label="Buscar por asunto o remitente" placeholder="Buscar por asunto o remitente" maxlength="160">
+        <select id="risk" aria-label="Nivel de riesgo"><option value="">Todos los niveles</option><option value="high">Alto riesgo</option><option value="medium">Riesgo medio</option><option value="low">Bajo riesgo</option></select>
+        <select id="source" aria-label="Origen"><option value="">Todos los orígenes</option><option value="upload">Archivo EML</option><option value="smtp">SMTP</option><option value="demo">Demostración</option><option value="legacy">Historial anterior</option></select>
+        <select id="review" aria-label="Revisión"><option value="">Todas las revisiones</option><option value="pending">Pendiente</option><option value="legitimate">Legítimo</option><option value="phishing">Phishing</option></select>
+      </div>
+      <div class="table-scroll" id="table-scroll" hidden>
+        <table>
+          <thead><tr><th scope="col">Correo</th><th scope="col">Riesgo</th><th scope="col">Origen</th><th scope="col">Revisión</th><th scope="col">Fecha</th></tr></thead>
+          <tbody id="history-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="history-empty" role="status">Cargando historial…</div>
+      <div class="pagination" id="pagination" hidden>
+        <span id="history-range"></span>
+        <div><button class="button subtle" id="previous" type="button">Anterior</button><button class="button subtle" id="next" type="button">Siguiente</button></div>
+      </div>
+    </section>
+    <footer class="main-footer">Análisis estático local · Los enlaces se muestran como texto.</footer>
+  </main>
 
-        const componentLabels = {
-            authentication_score: "Cabeceras y remitente",
-            url_max_score: "URLs",
-            nlp_content_score: "Contenido",
-            attachment_max_score: "Adjuntos"
-        };
-
-        let loading = false;
-        let lastSnapshot = null;
-
-        function riskLevel(score) {
-            if (score >= 0.70) return "high";
-            if (score >= 0.35) return "medium";
-            return "low";
-        }
-
-        function formatScore(score) {
-            return typeof score === "number" && Number.isFinite(score)
-                ? `${score.toFixed(2)} / 1.00`
-                : "Sin puntaje";
-        }
-
-        function showDetails(scan) {
-            const details = scan.details ?? {};
-            document.getElementById("detail-subject").textContent =
-                scan.subject || "(Sin asunto)";
-            document.getElementById("detail-sender").textContent =
-                `${scan.mail_from || "(Remitente vacío)"} · IP ${scan.sender_ip || "—"}`;
-            document.getElementById("detail-verdict").textContent =
-                `Riesgo ${riskLabels[riskLevel(scan.global_risk_score)].toLowerCase()} · ${formatScore(scan.global_risk_score)}`;
-
-            const scores = document.getElementById("component-scores");
-            scores.replaceChildren();
-
-            for (const [key, label] of Object.entries(componentLabels)) {
-                const name = document.createElement("dt");
-                const value = document.createElement("dd");
-                name.textContent = label;
-                value.textContent = formatScore(details.component_scores?.[key]);
-                scores.append(name, value);
-            }
-
-            const factors = document.getElementById("factors");
-            factors.replaceChildren();
-            const entries = Array.isArray(details.contributing_factors)
-                && details.contributing_factors.length
-                ? details.contributing_factors
-                : ["Este registro no contiene evidencias detalladas."];
-
-            for (const factor of entries) {
-                const item = document.createElement("li");
-                item.textContent = factor;
-                factors.appendChild(item);
-            }
-
-            dialog.showModal();
-        }
-
-        function renderScans(scans) {
-            const counts = { low: 0, medium: 0, high: 0 };
-            const rows = document.createDocumentFragment();
-
-            for (const scan of scans) {
-                const level = riskLevel(scan.global_risk_score);
-                counts[level]++;
-
-                const row = document.createElement("tr");
-                row.insertCell().textContent = scan.timestamp || "—";
-                row.insertCell().textContent = scan.sender_ip || "—";
-                row.insertCell().textContent = scan.mail_from || "(Remitente vacío)";
-                row.insertCell().textContent = scan.subject || "(Sin asunto)";
-
-                const badge = document.createElement("span");
-                badge.classList.add("badge", level);
-                badge.textContent =
-                    `${riskLabels[level]} · ${formatScore(scan.global_risk_score)}`;
-                row.insertCell().appendChild(badge);
-
-                const button = document.createElement("button");
-                button.type = "button";
-                button.textContent = "Ver detalles";
-                button.addEventListener("click", () => showDetails(scan));
-                row.insertCell().appendChild(button);
-
-                rows.appendChild(row);
-            }
-
-            tbody.replaceChildren(rows);
-            document.getElementById("total").textContent = scans.length;
-
-            for (const [level, count] of Object.entries(counts)) {
-                document.getElementById(level).textContent = count;
-            }
-        }
-
-        async function loadScans() {
-            if (loading) return;
-            loading = true;
-            refreshButton.disabled = true;
-
-            try {
-                const response = await fetch(API_URL, {
-                    cache: "no-store",
-                    signal: AbortSignal.timeout(5000)
-                });
-
-                if (!response.ok) {
-                    throw new Error(`La API devolvió HTTP ${response.status}.`);
-                }
-
-                const scans = await response.json();
-                if (!Array.isArray(scans)) {
-                    throw new Error("La API devolvió un formato inesperado.");
-                }
-
-                const snapshot = JSON.stringify(scans);
-                if (snapshot !== lastSnapshot) {
-                    renderScans(scans);
-                    lastSnapshot = snapshot;
-                }
-
-                status.dataset.error = "false";
-                const message = scans.length
-                    ? `${scans.length} ${scans.length === 1 ? "correo registrado" : "correos registrados"}.`
-                    : "La API respondió. Todavía no hay correos guardados.";
-                if (status.textContent !== message) status.textContent = message;
-            } catch (error) {
-                status.dataset.error = "true";
-                status.textContent =
-                    `No se pudo consultar /api/scans. ${error.message}`;
-            } finally {
-                loading = false;
-                refreshButton.disabled = false;
-            }
-        }
-
-        refreshButton.addEventListener("click", loadScans);
-        loadScans();
-        setInterval(loadScans, 3000);
-    </script>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="detail-header">
+      <div><div class="detail-meta" id="detail-meta"></div><h2 id="detail-title">Detalle del análisis</h2><p id="detail-from"></p></div>
+      <button class="button subtle close" id="close-detail" type="button" aria-label="Cerrar detalle">×</button>
+    </div>
+    <div id="detail-body"></div>
+  </dialog>
+  <dialog id="confirm-delete" aria-labelledby="confirm-title">
+    <div class="confirm-inner">
+      <h2 id="confirm-title">¿Eliminar este análisis?</h2>
+      <p>Se eliminarán sus evidencias y su estado de revisión del historial.</p>
+      <div><button class="button subtle" id="cancel-delete" type="button" autofocus>Cancelar</button><button class="button danger" id="delete-confirmed" type="button">Eliminar</button></div>
+    </div>
+  </dialog>
 </body>
 </html>
