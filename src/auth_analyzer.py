@@ -3,6 +3,9 @@ from email.utils import parseaddr
 
 
 class AuthAnalyzer:
+    """Evalúa autenticación, dominios del remitente y posibles suplantaciones."""
+
+    # Dominios oficiales usados para detectar marcas mencionadas desde otros hosts.
     OFFICIAL_BRAND_DOMAINS = {
         "paypal": ("paypal.com", "paypal.com.co"),
         "microsoft": ("microsoft.com", "outlook.com", "live.com"),
@@ -18,14 +21,17 @@ class AuthAnalyzer:
 
     @staticmethod
     def _address_parts(header_value):
+        """Extrae el dominio normalizado de una dirección de correo."""
         display, address = parseaddr(header_value)
         local, separator, domain = address.rpartition("@")
         return display, domain.rstrip(".").casefold() if separator and local else ""
 
     def analyze(self, headers, auth_results=None, envelope_from=None):
+        """Combina SPF/DKIM/DMARC y discrepancias de remitente en un riesgo."""
         results = auth_results if auth_results is not None else (
             [headers["authentication-results"]] if headers.get("authentication-results") else []
         )
+        # Solo conserva las respuestas fallidas presentes en las cabeceras.
         reported = {name: set() for name in self.FAILURE_WEIGHTS}
         for header in results[:30]:
             cleaned = header[:4096].casefold()
@@ -47,6 +53,7 @@ class AuthAnalyzer:
         _, return_domain = self._address_parts(
             envelope_from if envelope_from is not None else headers.get("return-path", "")
         )
+        # Compara From con Reply-To y con la ruta de retorno.
         reply_mismatch = bool(from_domain and reply_domain and from_domain != reply_domain)
         return_mismatch = bool(from_domain and return_domain and from_domain != return_domain)
         if reply_mismatch:

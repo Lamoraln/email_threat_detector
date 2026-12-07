@@ -8,6 +8,7 @@ SUSPICIOUS_TLDS = {"xyz", "top", "tk", "ml", "ga", "cf", "gq", "buzz", "su", "cl
 
 
 def url_features(url):
+    """Extrae características léxicas normalizadas de una URL válida."""
     try:
         parsed = urlsplit(url)
         host = (parsed.hostname or "").rstrip(".")
@@ -50,10 +51,13 @@ def url_features(url):
 
 
 class UrlAnalyzer:
+    """Aplica reglas léxicas y, opcionalmente, el modelo entrenado de URLs."""
+
     def __init__(self, model=None):
         self.model = model
 
     def analyze_urls(self, urls, mismatched_urls=None):
+        """Analiza cada enlace y combina reglas con la probabilidad del modelo."""
         mismatches = set(mismatched_urls or [])
         results, model_rows, model_results = [], [], []
         for url in urls:

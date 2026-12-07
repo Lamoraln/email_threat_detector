@@ -1,0 +1,3 @@
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+
+ETD_SMTP_HOST=192.168.0.17 python run_smtp_server.py

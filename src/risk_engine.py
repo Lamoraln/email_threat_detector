@@ -10,7 +10,10 @@ COMPONENT_NAMES = {
 
 
 class RiskEngine:
+    """Combina las puntuaciones de todos los componentes en un nivel de riesgo."""
+
     def evaluate_threat(self, auth_results, url_results, nlp_results, attachment_results):
+        """Elige la señal dominante, suma corroboración y ordena los factores."""
         scores = {
             "authentication_score": auth_results["risk_score_contribution"],
             "url_max_score": max((url["url_risk_score"] for url in url_results), default=0.0),
@@ -62,6 +65,7 @@ class RiskEngine:
 
     @staticmethod
     def _text_factors(analysis):
+        """Construye las explicaciones visibles asociadas al contenido textual."""
         factors = []
         if analysis["keywords_found"]:
             factors.append(f"El texto contiene expresiones de riesgo: {', '.join(analysis['keywords_found'])}.")

@@ -17,11 +17,13 @@ from .url_analyzer import UrlAnalyzer
 
 LOGGER = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
+# Ubicación de los modelos opcionales de texto y enlaces.
 MODEL_PATH = ROOT / "models" / "phishing_textual_v1.joblib"
 URL_MODEL_PATH = ROOT / "models" / "phishing_url_v1.joblib"
 
 
 def _load_model(path):
+    """Carga un modelo si existe y valida que tenga una estructura compatible."""
     if path.is_file():
         try:
             artifact = load(path)
@@ -37,16 +39,19 @@ def _load_model(path):
 
 @lru_cache(maxsize=1)
 def load_text_model():
+    """Carga una sola vez el modelo textual para reutilizarlo."""
     return _load_model(MODEL_PATH)
 
 
 @lru_cache(maxsize=1)
 def load_url_model():
+    """Carga una sola vez el modelo de enlaces para reutilizarlo."""
     return _load_model(URL_MODEL_PATH)
 
 
 @lru_cache(maxsize=1)
 def _known_hashes():
+    """Lee hashes SHA-256 conocidos desde una variable de entorno."""
     if path := os.getenv("ETD_KNOWN_HASHES"):
         try:
             entries = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -59,6 +64,7 @@ def _known_hashes():
 
 
 def analyze_email(email_data, *, use_model=True, envelope_from=None):
+    """Orquesta todos los analizadores y devuelve el veredicto final."""
     mode = "hybrid" if use_model else "rules"
     started = perf_counter()
     text_model = load_text_model() if use_model else None
@@ -71,8 +77,10 @@ def analyze_email(email_data, *, use_model=True, envelope_from=None):
     text = NLPAnalyzer(text_model).analyze_content(email_data["subject"], email_data["body_plain"])
     links = UrlAnalyzer(url_model).analyze_urls(email_data["urls"], email_data.get("mismatched_urls"))
     engine = RiskEngine()
+    # Calcula el resultado principal usando modelos y reglas disponibles.
     verdict = engine.evaluate_threat(sender, links, text, attachments)
     if text_model or url_model:
+        # Conserva una evaluación paralela basada solo en reglas para comparación.
         rules_text = {**text, "nlp_risk_score": text["rules_score"], "model_contribution": 0}
         rules_links = [{**url, "url_risk_score": url["lexical_risk_score"]} for url in links]
         rules = engine.evaluate_threat(sender, rules_links, rules_text, attachments)

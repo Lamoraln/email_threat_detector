@@ -9,6 +9,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 
 
+# Rutas locales y valores base utilizados para reproducir el entrenamiento.
 ROOT = Path(__file__).resolve().parent
 CSV_PATH = ROOT / "data" / "Phishing_Email.csv"
 MODEL_PATH = ROOT / "models" / "phishing_textual_v1.joblib"
@@ -19,6 +20,7 @@ RANDOM_SEED = 42
 
 
 def load_dataset():
+    """Carga el CSV y prepara los textos y etiquetas limpias."""
     if not CSV_PATH.is_file():
         raise SystemExit(f"No se encontró el CSV. Guárdalo en {CSV_PATH}")
 
@@ -27,6 +29,7 @@ def load_dataset():
     if not required.issubset(data.columns):
         raise SystemExit("El CSV debe tener las columnas Email Text y Email Type.")
 
+    # Descarta filas incompletas y normaliza el texto antes de crear las etiquetas.
     data = data.dropna(subset=["Email Text", "Email Type"]).copy()
     data["text"] = (
         data["Email Text"]
@@ -47,7 +50,9 @@ def load_dataset():
 
 
 def main():
+    """Divide los datos, entrena, evalúa y guarda el clasificador textual."""
     data = load_dataset()
+    # Reserva 20% para evaluación y conserva la proporción de ambas clases.
     train_text, test_text, train_labels, test_labels = train_test_split(
         data["text"],
         data["label"],
@@ -56,12 +61,14 @@ def main():
         random_state=RANDOM_SEED,
     )
 
+    # Convierte texto a TF-IDF con unigramas/bigramas y aplica regresión logística.
     model = make_pipeline(
         TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=50_000),
         LogisticRegression(max_iter=1000),
     )
     model.fit(train_text, train_labels)
 
+    # Obtiene la probabilidad de phishing y aplica el umbral configurado.
     phishing_column = model.classes_.tolist().index(1)
     scores = model.predict_proba(test_text)[:, phishing_column]
     predictions = (scores >= MODEL_THRESHOLD).astype(int)
@@ -69,6 +76,7 @@ def main():
         test_labels, predictions, labels=[0, 1]
     ).ravel()
 
+    # Presenta resultados de clasificación y principales métricas.
     print(f"Entrenamiento: {len(train_text)} correos")
     print(f"Evaluación: {len(test_text)} correos")
     print(f"VP: {tp} | FP: {fp} | VN: {tn} | FN: {fn}")
@@ -81,6 +89,7 @@ def main():
         zero_division=0,
     ))
 
+    # Guarda el pipeline completo junto con su versión y umbral.
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     dump(
         {

@@ -5,6 +5,9 @@ from pathlib import PurePosixPath
 
 
 class AttachmentAnalyzer:
+    """Analiza nombres, firmas y contenido de adjuntos para asignar riesgo."""
+
+    # Extensiones asociadas con ejecución, macros o contenedores comprimidos.
     EXECUTABLE_EXTENSIONS = {
         ".exe", ".bat", ".cmd", ".scr", ".pif", ".vbs", ".js", ".jse", ".wsf",
         ".hta", ".jar", ".iso", ".img", ".cpl", ".msi", ".ps1", ".lnk", ".dll",
@@ -25,6 +28,7 @@ class AttachmentAnalyzer:
         self.known_hashes = known_hashes or {}
 
     def analyze_attachments(self, attachments):
+        """Calcula el riesgo de cada adjunto y conserva sus evidencias."""
         results = []
         for attachment in attachments:
             payload = attachment.get("payload_bytes")
@@ -32,11 +36,13 @@ class AttachmentAnalyzer:
             suffixes = PurePosixPath(filename.casefold()).suffixes
             extension = suffixes[-1] if suffixes else ""
             content_type = attachment.get("content_type") or "application/octet-stream"
+            # Detecta la firma real con bytes iniciales y calcula identidad/entropía.
             detected = next((kind for magic, kind in self.MIME_BY_MAGIC if payload and payload.startswith(magic)), None)
             digest = hashlib.sha256(payload).hexdigest() if payload is not None else None
             entropy = self._entropy(payload)
 
             score, details = 0.0, []
+            # Penaliza archivos ejecutables, documentos con macros y archivos comprimidos.
             if extension in self.EXECUTABLE_EXTENSIONS:
                 score += 0.78
                 details.append("La extensión corresponde a un ejecutable, script o imagen de disco.")
@@ -65,6 +71,7 @@ class AttachmentAnalyzer:
             if payload is None:
                 details.append("La estructura MIME no proporcionó bytes decodificados para este adjunto.")
 
+            # Devuelve metadatos técnicos y una puntuación limitada a 1.0.
             results.append({
                 "filename": filename,
                 "extension": extension,
@@ -80,6 +87,7 @@ class AttachmentAnalyzer:
 
     @staticmethod
     def _entropy(payload):
+        """Calcula la entropía Shannon para medir qué tan aleatorio parece el contenido."""
         if not payload:
             return 0.0
         probabilities = (count / len(payload) for count in Counter(payload).values())

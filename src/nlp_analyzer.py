@@ -3,6 +3,9 @@ import unicodedata
 
 
 class NLPAnalyzer:
+    """Detecta expresiones sospechosas y complementa las reglas con el modelo textual."""
+
+    # Palabras clave por categoría y peso inicial de cada señal.
     SIGNALS = {
         "urgencia": (0.12, (
             "urgente", "inmediato", "action required", "urgent", "immediately", "cuenta suspendida",
@@ -26,6 +29,7 @@ class NLPAnalyzer:
         self.model_artifact = model_artifact
 
     def analyze_content(self, subject, body):
+        """Normaliza el texto, aplica reglas de contenido y consulta el modelo."""
         text = unicodedata.normalize("NFKC", f"{subject[:2048]}\n{body[:100_000]}").casefold()
         rules_text = " ".join(self.PREVENTIVE_TEXT.sub(" ", text).split())
         categories, found = [], []
@@ -44,7 +48,7 @@ class NLPAnalyzer:
             pipeline = self.model_artifact["pipeline"]
             column = list(pipeline.classes_).index(1)
             probability = float(pipeline.predict_proba([model_input])[0][column])
-            # A text prediction contributes only above the alert operating range.
+            # El modelo aporta riesgo solo por encima del rango operativo definido.
             if probability >= 0.72:
                 contribution = 0.22 * probability
 
